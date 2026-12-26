@@ -19,6 +19,40 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def module_bindings(tree):
+    """Only reason about modules with a statically enumerable namespace."""
+    names = set()
+    imports = []
+    dynamic = False
+    for node in tree.body:
+        if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            names.add(node.name)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            for alias in node.names:
+                names.add(alias.asname or alias.name.split(".")[0])
+                if (
+                    isinstance(node, ast.ImportFrom)
+                    and node.module
+                    and alias.name != "*"
+                ):
+                    imports.append(
+                        ["." * node.level + node.module, alias.name, alias.lineno]
+                    )
+        elif isinstance(node, ast.Assign) and all(
+            isinstance(t, ast.Name) for t in node.targets
+        ):
+            names.update(t.id for t in node.targets)
+        elif (
+            isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and node.value
+        ):
+            names.add(node.target.id)
+        elif not (isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)):
+            dynamic = True
+    return [None if dynamic or names & {"*", "__getattr__"} else sorted(names), imports]
+
+
 def python_facts(data):
     tree = ast.parse(data.decode("utf-8-sig"))
     imports = {}
@@ -77,7 +111,7 @@ def python_facts(data):
         calls.append(
             [name, node.lineno, argc, [kw.arg for kw in node.keywords if kw.arg]]
         )
-    return ["", defs, calls]
+    return ["", defs, calls, module_bindings(tree)]
 
 
 def java_facts(data):
@@ -140,7 +174,11 @@ def java_facts(data):
                         len([a for a in args if not a.type.endswith("comment")]),
                     ]
                 )
-    return ["java", defs, calls]
+    return ["java", defs, calls, []]
+
+
+def cache_key(path, blob):
+    return "v3:" + path.rsplit(".", 1)[-1] + ":" + blob.oid
 
 
 def facts(repo, trees, review, db):
@@ -159,7 +197,7 @@ def facts(repo, trees, review, db):
                 review.limits.append("Impact index limited by budget.")
                 continue
             total += blob.size
-            key = "v2:" + path.rsplit(".", 1)[1] + ":" + blob.oid
+            key = cache_key(path, blob)
             wanted[key] = blob.oid
     indexed = {}
     missing = {}
@@ -172,7 +210,7 @@ def facts(repo, trees, review, db):
     raw = repo.read(list(dict.fromkeys(missing.values())))
     for key, oid in missing.items():
         try:
-            indexed[key] = (python_facts if key.startswith("v2:py:") else java_facts)(
+            indexed[key] = (python_facts if key.split(":")[1] == "py" else java_facts)(
                 raw[oid]
             )
         except (SyntaxError, UnicodeError, ValueError, RecursionError):
@@ -185,17 +223,56 @@ def facts(repo, trees, review, db):
     return indexed
 
 
+def local_name(path):
+    return path[:-3].replace("/", ".").removeprefix("src.").removesuffix(".__init__")
+
+
+def resolve_relative(name, package):
+    if not name.startswith("."):
+        return name
+    tail = name.lstrip(".")
+    level = len(name) - len(tail)
+    bits = package.split(".") if package else []
+    if level > len(bits):
+        return name
+    return ".".join([*bits[: len(bits) - level + 1], tail])
+
+
+def unresolved(tree, index):
+    modules = defaultdict(list)
+    requests = []
+    for path, blob in tree.items():
+        if not path.endswith(".py"):
+            continue
+        entry = index.get(cache_key(path, blob))
+        module = local_name(path)
+        modules[module].append(path)
+        if not entry:
+            continue
+        package = module if path.endswith("/__init__.py") else module.rpartition(".")[0]
+        for owner, name, line in entry[3][1]:
+            requests.append((path, resolve_relative(owner, package), name, line))
+    absent = {}
+    for path, owner, name, line in requests:
+        paths = modules.get(owner, [])
+        if len(paths) != 1 or paths[0].endswith("/__init__.py"):
+            continue
+        target = paths[0]
+        entry = index.get(cache_key(target, tree[target]))
+        if entry and entry[3][0] is not None and name not in entry[3][0]:
+            absent[(path, owner + "." + name)] = (line, target)
+    return absent
+
+
 def bind(tree, index):
     defs = defaultdict(list)
     calls = defaultdict(list)
     for path, blob in tree.items():
-        key = "v2:" + path.rsplit(".", 1)[-1] + ":" + blob.oid
+        key = cache_key(path, blob)
         if key not in index:
             continue
-        lang, items, refs = index[key]
-        module = (
-            path[:-3].replace("/", ".").removeprefix("src.").removesuffix(".__init__")
-        )
+        lang, items, refs, _ = index[key]
+        module = local_name(path)
         package = module if path.endswith("/__init__.py") else module.rpartition(".")[0]
         for name, line, bounds, signature, *keywords in items:
             target = name if lang else module + "." + name
@@ -206,10 +283,7 @@ def bind(tree, index):
             if name.startswith("@"):
                 name = module + "." + name[1:]
             elif name.startswith("."):
-                tail = name.lstrip(".")
-                keep = len(name) - len(tail) - 1
-                bits = package.split(".")
-                name = ".".join([*bits[: max(0, len(bits) - keep)], tail]).lstrip(".")
+                name = resolve_relative(name, package)
             calls[(lang, name)].append(
                 (path, line, argc, keywords[0] if keywords else [])
             )
@@ -303,6 +377,30 @@ def investigate(repo, before, after, review):
                     at,
                 )
             )
+    missing = unresolved(after, index)
+    prior_missing = unresolved(before, index)
+    for (path, symbol), (line, target) in missing.items():
+        if (path, symbol) in prior_missing or not {path, target}.intersection(
+            review.files
+        ):
+            continue
+        if any(
+            f.rule == "API-REMOVED" and f.caller == path and f.symbol == symbol
+            for f in review.findings
+        ):
+            continue
+        review.findings.append(
+            Finding(
+                "PY-IMPORT",
+                path,
+                line,
+                symbol,
+                "The local module has no static binding for this imported name.",
+                "Check the export and import the consumer in a focused test.",
+                "medium",
+            )
+        )
+        queue.append((path, 0))
     seen = set()
     while queue:
         path, depth = queue.popleft()

@@ -53,14 +53,52 @@ def shared_defaults(node, lines):
     }
     if not defaults:
         return
-    stack = list(node.body)
+    # Process statements in order. A direct rebinding to a fresh collection
+    # prevents later writes from reaching the literal default.
+    direct = set(node.body)
+    stack = list(reversed(node.body))
     while stack:
         child = stack.pop()
+        if child in direct and isinstance(child, (ast.Assign, ast.AnnAssign)):
+            targets = child.targets if isinstance(child, ast.Assign) else [child.target]
+            value = child.value
+            for target in targets:
+                if not isinstance(target, ast.Name) or target.id not in defaults:
+                    continue
+                copied = (
+                    isinstance(value, ast.Call)
+                    and isinstance(value.func, ast.Attribute)
+                    and value.func.attr == "copy"
+                    and isinstance(value.func.value, ast.Name)
+                    and value.func.value.id == target.id
+                )
+                fresh = isinstance(
+                    value,
+                    (
+                        ast.List,
+                        ast.Dict,
+                        ast.Set,
+                        ast.ListComp,
+                        ast.DictComp,
+                        ast.SetComp,
+                    ),
+                ) or (
+                    isinstance(value, ast.Call)
+                    and isinstance(value.func, ast.Name)
+                    and value.func.id in {"list", "dict", "set"}
+                )
+                sliced = (
+                    isinstance(value, ast.Subscript)
+                    and isinstance(value.slice, ast.Slice)
+                    and isinstance(defaults[target.id], ast.List)
+                )
+                if copied or fresh or sliced:
+                    defaults.pop(target.id)
         if isinstance(
             child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
         ):
             continue
-        stack.extend(ast.iter_child_nodes(child))
+        stack.extend(reversed(list(ast.iter_child_nodes(child))))
         if (
             isinstance(child, ast.Call)
             and isinstance(child.func, ast.Attribute)
@@ -202,7 +240,21 @@ def analyze(repo: Repo, rev="HEAD"):
                 lines = repo.changed(
                     before.get(path), after[path], source.count("\n") + 1
                 )
-                review.findings.extend(python_rules(path, source, lines))
+                direct = list(python_rules(path, source, lines))
+                review.findings.extend(direct)
+                # Deleting a defensive copy can expose an unchanged write.
+                exposed = {f.symbol: f for f in candidates if f.rule == "PY-DEFAULT"}
+                for f in direct:
+                    if f.rule == "PY-DEFAULT":
+                        exposed.pop(f.symbol, None)
+                if exposed and path in before:
+                    old = repo.read([before[path].oid])[before[path].oid].decode(
+                        "utf-8-sig"
+                    )
+                    for f in python_rules(path, old, range(1, old.count("\n") + 2)):
+                        if f.rule == "PY-DEFAULT":
+                            exposed.pop(f.symbol, None)
+                    review.findings.extend(exposed.values())
         except (UnicodeError, RecursionError, ValueError):
             review.limits.append("Some Python evidence unavailable.")
         stem = path.rsplit("/", 1)[-1][:-3]
