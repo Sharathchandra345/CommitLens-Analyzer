@@ -39,6 +39,7 @@ class Review:
     tests: list[str] = field(default_factory=list)
     limits: list[str] = field(default_factory=list)
     impacts: list[Impact] = field(default_factory=list)
+    priority: str = ""
 
 
 def python_rules(path, source, lines):
@@ -179,6 +180,8 @@ def render(r, slug=None):
         f"**{len(r.files)} changed files** · {len(r.findings)} findings · baseline `{(r.parent or 'empty tree')[:12]}`",
         "",
     ]
+    if r.priority:
+        out.extend(["**Hosted triage** · " + r.priority, ""])
     for f in r.findings[:5]:
         out.append(
             f"- **{f.rule}** ({f.confidence}) {link(f.path, f.line, r.parent if f.previous else r.sha, slug)} · `{safe(f.symbol)}` — {f.risk} {f.test}"
@@ -194,7 +197,8 @@ def render(r, slug=None):
         out.append("Showing five findings. See local JSON for the complete list.")
     if r.impacts:
         out.extend(["", "**Potential impact**"])
-        for edge in r.impacts[:3]:
+        unique = {(e.symbol, e.caller): e for e in reversed(r.impacts)}
+        for edge in list(reversed(unique.values()))[:3]:
             out.append(
                 f"- `{safe(edge.symbol)}` {link(edge.path, edge.line, r.parent if edge.previous else r.sha, slug)} → {link(edge.caller, edge.call_line, r.sha, slug)}"
             )

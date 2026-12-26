@@ -1,6 +1,7 @@
 import argparse
 import json
 import subprocess
+import sys
 import tempfile
 from dataclasses import asdict
 from pathlib import Path
@@ -33,6 +34,8 @@ def demo():
 
 
 def main(argv=None):
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(prog="commitlens")
     subs = parser.add_subparsers(dest="cmd", required=True)
     subs.add_parser("demo")
@@ -41,12 +44,20 @@ def main(argv=None):
     review.add_argument("--repo", default=".")
     review.add_argument("--json", action="store_true")
     review.add_argument("--publish", metavar="OWNER/REPO")
+    review.add_argument("--allow-hosted-triage", metavar="MODEL")
     args = parser.parse_args(argv)
     try:
         if args.cmd == "demo":
             print(render(demo()))
             return 0
         result = analyze(Repo(args.repo), args.rev)
+        if args.allow_hosted_triage:
+            try:
+                from .triage import hosted
+
+                hosted(result, args.allow_hosted_triage)
+            except ImportError:
+                result.limits.append("Hosted triage unavailable. Install the ai extra.")
         if args.publish:
             print(*publish(GitHub(args.publish), result), sep="\n")
         else:
