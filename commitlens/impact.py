@@ -11,7 +11,7 @@ from pathlib import Path
 import tree_sitter_java
 from tree_sitter import Language, Parser
 
-from . import java_checks
+from . import java_checks, null_guards
 from .repository import MAX_BYTES, MAX_FILE, MAX_FILES
 from .review import Finding, Impact
 
@@ -89,6 +89,7 @@ def python_facts(data):
                     None
                     if node.decorator_list or args.kwarg
                     else [a.arg for a in args.args + args.kwonlyargs],
+                    null_guards.entry(node),
                 ]
             )
     for node in ast.walk(tree):
@@ -110,7 +111,13 @@ def python_facts(data):
             else len(node.args)
         )
         calls.append(
-            [name, node.lineno, argc, [kw.arg for kw in node.keywords if kw.arg]]
+            [
+                name,
+                node.lineno,
+                argc,
+                [kw.arg for kw in node.keywords if kw.arg],
+                bool(node.args and null_guards.is_none(node.args[0])),
+            ]
         )
     return ["", defs, calls, module_bindings(tree)]
 
@@ -181,7 +188,7 @@ def java_facts(data):
 
 
 def cache_key(path, blob):
-    return "v4:" + path.rsplit(".", 1)[-1] + ":" + blob.oid
+    return "v5:" + path.rsplit(".", 1)[-1] + ":" + blob.oid
 
 
 def facts(repo, trees, review, db):
@@ -280,7 +287,14 @@ def bind(tree, index):
         for name, line, bounds, signature, *keywords in items:
             target = name if lang else module + "." + name
             defs[(lang, target)].append(
-                (path, line, bounds, signature, keywords[0] if keywords else None)
+                (
+                    path,
+                    line,
+                    bounds,
+                    signature,
+                    keywords[0] if keywords else None,
+                    keywords[1] if len(keywords) > 1 else None,
+                )
             )
         for name, line, argc, *keywords in refs:
             if name.startswith("@"):
@@ -288,7 +302,13 @@ def bind(tree, index):
             elif name.startswith("."):
                 name = resolve_relative(name, package)
             calls[(lang, name)].append(
-                (path, line, argc, keywords[0] if keywords else [])
+                (
+                    path,
+                    line,
+                    argc,
+                    keywords[0] if keywords else [],
+                    len(keywords) > 1 and keywords[1],
+                )
             )
     return defs, calls
 
@@ -340,7 +360,7 @@ def investigate(repo, before, after, review):
             continue
         if current and prior and prior[0][3] == current[0][3]:
             continue
-        path, line, bounds, _, accepted = (current or prior)[0]
+        path, line, bounds, _, accepted, entry = (current or prior)[0]
         if path not in review.files:
             continue
         if (
@@ -350,7 +370,34 @@ def investigate(repo, before, after, review):
         ):
             continue
         queue.append((path, 0))
-        for caller, at, n, supplied in refs[key]:
+        old_entry = prior[0][5] if prior else None
+        if (
+            current
+            and entry
+            and old_entry
+            and old_entry[1]
+            and entry[2]
+            and old_entry[0] == entry[0]
+            and prior[0][0] == path
+        ):
+            witness = next(((p, ln) for p, ln, _, _, null in refs[key] if null), None)
+            if old_entry[3] or witness:
+                caller, at = witness or ("", 0)
+                review.findings.append(
+                    Finding(
+                        "PY-NULL-GUARD",
+                        path,
+                        entry[2],
+                        key[1],
+                        "The previous fallback handled None. The first operation now accesses that argument directly.",
+                        "Check the None case and a normal value.",
+                        "medium",
+                        caller=caller,
+                        call_line=at,
+                        prior_line=old_entry[1],
+                    )
+                )
+        for caller, at, n, supplied, _ in refs[key]:
             if len(review.impacts) >= 500:
                 review.limits.append("Impact edge limit reached.")
                 break

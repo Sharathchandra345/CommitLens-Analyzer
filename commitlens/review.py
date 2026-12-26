@@ -18,6 +18,7 @@ class Finding:
     previous: bool = False
     caller: str = ""
     call_line: int = 0
+    prior_line: int = 0
 
 
 @dataclass(frozen=True)
@@ -297,6 +298,11 @@ def render(r, slug=None):
             + (
                 f" Caller {link(f.caller, f.call_line, r.sha, slug)}"
                 if f.caller
+                else ""
+            )
+            + (
+                f" Previous guard {link(f.path, f.prior_line, r.parent, slug)}"
+                if f.prior_line
                 else ""
             )
         )
