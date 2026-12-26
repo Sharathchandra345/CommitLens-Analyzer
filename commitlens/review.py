@@ -19,6 +19,7 @@ class Finding:
     caller: str = ""
     call_line: int = 0
     prior_line: int = 0
+    payload: str = ""
 
 
 @dataclass(frozen=True)
@@ -295,11 +296,13 @@ def render(r, slug=None):
     for f in r.findings[:5]:
         out.append(
             f"- **{f.rule}** ({f.confidence}) {link(f.path, f.line, r.parent if f.previous else r.sha, slug)} · `{safe(f.symbol)}` — {f.risk} {f.test}"
+            + (" Evidence in parent." if f.previous else "")
             + (
                 f" Caller {link(f.caller, f.call_line, r.sha, slug)}"
                 if f.caller
                 else ""
             )
+            + (f" Payload {link(f.payload, 1, r.sha, slug)}" if f.payload else "")
             + (
                 f" Previous guard {link(f.path, f.prior_line, r.parent, slug)}"
                 if f.prior_line

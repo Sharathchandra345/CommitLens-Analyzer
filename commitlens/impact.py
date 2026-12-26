@@ -11,7 +11,7 @@ from pathlib import Path
 import tree_sitter_java
 from tree_sitter import Language, Parser
 
-from . import java_checks, null_guards
+from . import java_checks, json_contracts, null_guards
 from .repository import MAX_BYTES, MAX_FILE, MAX_FILES
 from .review import Finding, Impact
 
@@ -119,7 +119,12 @@ def python_facts(data):
                 bool(node.args and null_guards.is_none(node.args[0])),
             ]
         )
-    return ["", defs, calls, module_bindings(tree)]
+    return [
+        "",
+        defs,
+        calls,
+        [*module_bindings(tree), list(json_contracts.consumers(tree, imports))],
+    ]
 
 
 def java_facts(data):
@@ -188,7 +193,7 @@ def java_facts(data):
 
 
 def cache_key(path, blob):
-    return "v5:" + path.rsplit(".", 1)[-1] + ":" + blob.oid
+    return "v6:" + path.rsplit(".", 1)[-1] + ":" + blob.oid
 
 
 def facts(repo, trees, review, db):
@@ -321,7 +326,7 @@ def is_test(path):
 
 
 def investigate(repo, before, after, review):
-    if not any(p.endswith((".py", ".java")) for p in review.files):
+    if not any(p.endswith((".py", ".java", ".json")) for p in review.files):
         return
     directory = Path(repo.git("rev-parse", "--absolute-git-dir").decode().strip())
     try:
@@ -331,6 +336,14 @@ def investigate(repo, before, after, review):
         review.limits.append("Cache unavailable. Used memory.")
         with closing(sqlite3.connect(":memory:")) as db:
             index = facts(repo, [after, before], review, db)
+    if any(p.endswith(".json") for p in review.files):
+        readers = []
+        for path, blob in after.items():
+            if path.endswith(".py") and before.get(path) == blob:
+                item = index.get(cache_key(path, blob))
+                if item:
+                    readers.extend([*ref, path] for ref in item[3][2])
+        json_contracts.check(repo, before, after, readers, review)
     for path in review.files:
         if not path.endswith(".java") or path not in after:
             continue
@@ -351,7 +364,7 @@ def investigate(repo, before, after, review):
     for key, targets in new.items():
         if len(targets) == 1:
             reverse[targets[0][0]].update(p for p, *_ in refs[key])
-    queue = deque()
+    queue = deque((f.caller, 0) for f in review.findings if f.rule.startswith("JSON-"))
     for key in sorted(old.keys() | new.keys()):
         prior, current = old[key], new[key]
         if len(prior) > 1 or len(current) > 1:
