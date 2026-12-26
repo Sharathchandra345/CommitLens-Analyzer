@@ -116,7 +116,7 @@ def publish(api, r):
     urls = [summary["html_url"]]
     patches = {f["filename"]: f.get("patch", "") for f in remote.get("files", [])}
     for f in r.findings:
-        if f.confidence != "high" or len(remote["parents"]) > 1:
+        if f.previous or f.confidence != "high" or len(remote["parents"]) > 1:
             continue
         idx = position(patches.get(f.path) or "", f.line)
         if not idx:

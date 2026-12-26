@@ -6,6 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "commitlens"
 version = "0.1.0"
 requires-python = ">=3.11"
+dependencies = ["tree-sitter>=0.25,<0.28","tree-sitter-java==0.23.5"]
 description = "Snapshot-based change impact and GitHub commit reviews"
 
 [project.scripts]

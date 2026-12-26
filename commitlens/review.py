@@ -15,6 +15,19 @@ class Finding:
     risk: str
     test: str
     confidence: Literal["high", "medium"] = "high"
+    previous: bool = False
+    caller: str = ""
+    call_line: int = 0
+
+
+@dataclass(frozen=True)
+class Impact:
+    symbol: str
+    path: str
+    line: int
+    caller: str
+    call_line: int
+    previous: bool
 
 
 @dataclass
@@ -25,6 +38,7 @@ class Review:
     findings: list[Finding] = field(default_factory=list)
     tests: list[str] = field(default_factory=list)
     limits: list[str] = field(default_factory=list)
+    impacts: list[Impact] = field(default_factory=list)
 
 
 def python_rules(path, source, lines):
@@ -140,6 +154,9 @@ def analyze(repo: Repo, rev="HEAD"):
             if p.rsplit("/", 1)[-1] in {f"test_{stem}.py", f"{stem}_test.py"}
             or (p == path and stem.startswith("test_"))
         )
+    from .impact import investigate
+
+    investigate(repo, before, after, review)
     review.tests = sorted(set(review.tests))
     review.limits = list(dict.fromkeys(review.limits))
     return review
@@ -164,12 +181,23 @@ def render(r, slug=None):
     ]
     for f in r.findings[:5]:
         out.append(
-            f"- **{f.rule}** ({f.confidence}) {link(f.path, f.line, r.sha, slug)} · `{safe(f.symbol)}` — {f.risk} {f.test}"
+            f"- **{f.rule}** ({f.confidence}) {link(f.path, f.line, r.parent if f.previous else r.sha, slug)} · `{safe(f.symbol)}` — {f.risk} {f.test}"
+            + (
+                f" Caller {link(f.caller, f.call_line, r.sha, slug)}"
+                if f.caller
+                else ""
+            )
         )
     if not r.findings:
         out.append("No covered regression pattern found on changed lines.")
     if len(r.findings) > 5:
         out.append("Showing five findings. See local JSON for the complete list.")
+    if r.impacts:
+        out.extend(["", "**Potential impact**"])
+        for edge in r.impacts[:3]:
+            out.append(
+                f"- `{safe(edge.symbol)}` {link(edge.path, edge.line, r.parent if edge.previous else r.sha, slug)} → {link(edge.caller, edge.call_line, r.sha, slug)}"
+            )
     tests = ", ".join("`" + safe(p) + "`" for p in r.tests[:6])
     out.extend(
         [

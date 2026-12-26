@@ -1,5 +1,5 @@
 # CommitLens · selected source milestone
 
-Review Git snapshots offline and prepare commit-specific findings.
+Connect Python and Java API changes to callers and tests.
 
-This AI-assisted reconstruction includes source and tests as of 2026-12-26T20:37:37+05:30. The Git author and committer timestamps are inherited verbatim from the corresponding source revision. This reconstructed snapshot was assembled later and is not the original Git object. See the latest changelog for the selection and validation scope.
+This AI-assisted reconstruction includes source and tests as of 2026-12-26T20:40:11+05:30. The Git author and committer timestamps are inherited verbatim from the corresponding source revision. This reconstructed snapshot was assembled later and is not the original Git object. See the latest changelog for the selection and validation scope.
