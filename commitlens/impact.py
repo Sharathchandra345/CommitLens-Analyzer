@@ -46,7 +46,15 @@ def python_facts(data):
                 else [count - len(args.defaults), count]
             )
             defs.append(
-                [node.name, node.lineno, bounds, digest(ast.dump(node).encode())]
+                [
+                    node.name,
+                    node.lineno,
+                    bounds,
+                    digest(ast.dump(node).encode()),
+                    None
+                    if node.decorator_list or args.kwarg
+                    else [a.arg for a in args.args + args.kwonlyargs],
+                ]
             )
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
@@ -66,7 +74,9 @@ def python_facts(data):
             if node.keywords or any(isinstance(a, ast.Starred) for a in node.args)
             else len(node.args)
         )
-        calls.append([name, node.lineno, argc])
+        calls.append(
+            [name, node.lineno, argc, [kw.arg for kw in node.keywords if kw.arg]]
+        )
     return ["", defs, calls]
 
 
@@ -149,7 +159,7 @@ def facts(repo, trees, review, db):
                 review.limits.append("Impact index limited by budget.")
                 continue
             total += blob.size
-            key = "v1:" + path.rsplit(".", 1)[1] + ":" + blob.oid
+            key = "v2:" + path.rsplit(".", 1)[1] + ":" + blob.oid
             wanted[key] = blob.oid
     indexed = {}
     missing = {}
@@ -162,7 +172,7 @@ def facts(repo, trees, review, db):
     raw = repo.read(list(dict.fromkeys(missing.values())))
     for key, oid in missing.items():
         try:
-            indexed[key] = (python_facts if key.startswith("v1:py:") else java_facts)(
+            indexed[key] = (python_facts if key.startswith("v2:py:") else java_facts)(
                 raw[oid]
             )
         except (SyntaxError, UnicodeError, ValueError, RecursionError):
@@ -179,7 +189,7 @@ def bind(tree, index):
     defs = defaultdict(list)
     calls = defaultdict(list)
     for path, blob in tree.items():
-        key = "v1:" + path.rsplit(".", 1)[-1] + ":" + blob.oid
+        key = "v2:" + path.rsplit(".", 1)[-1] + ":" + blob.oid
         if key not in index:
             continue
         lang, items, refs = index[key]
@@ -187,10 +197,12 @@ def bind(tree, index):
             path[:-3].replace("/", ".").removeprefix("src.").removesuffix(".__init__")
         )
         package = module if path.endswith("/__init__.py") else module.rpartition(".")[0]
-        for name, line, bounds, signature in items:
+        for name, line, bounds, signature, *keywords in items:
             target = name if lang else module + "." + name
-            defs[(lang, target)].append((path, line, bounds, signature))
-        for name, line, argc in refs:
+            defs[(lang, target)].append(
+                (path, line, bounds, signature, keywords[0] if keywords else None)
+            )
+        for name, line, argc, *keywords in refs:
             if name.startswith("@"):
                 name = module + "." + name[1:]
             elif name.startswith("."):
@@ -198,7 +210,9 @@ def bind(tree, index):
                 keep = len(name) - len(tail) - 1
                 bits = package.split(".")
                 name = ".".join([*bits[: max(0, len(bits) - keep)], tail]).lstrip(".")
-            calls[(lang, name)].append((path, line, argc))
+            calls[(lang, name)].append(
+                (path, line, argc, keywords[0] if keywords else [])
+            )
     return defs, calls
 
 
@@ -225,7 +239,7 @@ def investigate(repo, before, after, review):
     reverse = defaultdict(set)
     for key, targets in new.items():
         if len(targets) == 1:
-            reverse[targets[0][0]].update(p for p, _, _ in refs[key])
+            reverse[targets[0][0]].update(p for p, *_ in refs[key])
     queue = deque()
     for key in sorted(old.keys() | new.keys()):
         prior, current = old[key], new[key]
@@ -235,11 +249,17 @@ def investigate(repo, before, after, review):
             continue
         if current and prior and prior[0][3] == current[0][3]:
             continue
-        path, line, bounds, _ = (current or prior)[0]
+        path, line, bounds, _, accepted = (current or prior)[0]
         if path not in review.files:
             continue
+        if (
+            not current
+            and path in after
+            and any("budget" in s or "parsed" in s for s in review.limits)
+        ):
+            continue
         queue.append((path, 0))
-        for caller, at, n in refs[key]:
+        for caller, at, n, supplied in refs[key]:
             if len(review.impacts) >= 500:
                 review.limits.append("Impact edge limit reached.")
                 break
@@ -251,6 +271,13 @@ def investigate(repo, before, after, review):
             if not current:
                 rule = "API-REMOVED"
                 risk = "A call still targets a definition removed from the parent. Check for a replacement or re-export."
+            elif (
+                accepted is not None
+                and prior[0][4] is not None
+                and (set(supplied) & set(prior[0][4])) - set(accepted)
+            ):
+                rule = "KEYWORD-RENAME"
+                risk = "This caller supplies a keyword no longer accepted by the changed function."
             elif (
                 n is not None
                 and old_bounds

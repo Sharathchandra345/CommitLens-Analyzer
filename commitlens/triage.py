@@ -20,6 +20,7 @@ STRATEGIES = {
     "PY-SILENT": "failure",
     "API-ARITY": "caller",
     "API-REMOVED": "caller",
+    "KEYWORD-RENAME": "caller",
 }
 
 

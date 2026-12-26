@@ -25,7 +25,7 @@ def test_root_dirty_and_parent(history):
 @pytest.mark.parametrize(
     "code,rule",
     [
-        ("def f(a=[]): pass", "PY-DEFAULT"),
+        ("def f(a=[]): a.append(1)", "PY-DEFAULT"),
         ("try: f()\nexcept: pass", "PY-SILENT"),
         ("if :", "PY-SYNTAX"),
     ],

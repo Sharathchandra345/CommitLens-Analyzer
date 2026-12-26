@@ -42,6 +42,58 @@ class Review:
     priority: str = ""
 
 
+def shared_defaults(node, lines):
+    """Require a direct write to a parameter with a mutable literal default."""
+    args = node.args
+    params = args.posonlyargs + args.args
+    pairs = list(zip(params[len(params) - len(args.defaults) :], args.defaults))
+    pairs.extend(zip(args.kwonlyargs, args.kw_defaults))
+    defaults = {
+        p.arg: d for p, d in pairs if isinstance(d, (ast.List, ast.Set, ast.Dict))
+    }
+    if not defaults:
+        return
+    stack = list(node.body)
+    while stack:
+        child = stack.pop()
+        if isinstance(
+            child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
+        ):
+            continue
+        stack.extend(ast.iter_child_nodes(child))
+        if (
+            isinstance(child, ast.Call)
+            and isinstance(child.func, ast.Attribute)
+            and child.func.attr
+            in {
+                "append",
+                "extend",
+                "insert",
+                "update",
+                "add",
+                "setdefault",
+                "remove",
+                "pop",
+                "clear",
+                "discard",
+                "sort",
+                "reverse",
+            }
+        ):
+            obj = child.func.value
+        elif isinstance(child, ast.Subscript) and isinstance(
+            child.ctx, (ast.Store, ast.Del)
+        ):
+            obj = child.value
+        else:
+            continue
+        if isinstance(obj, ast.Name) and obj.id in defaults:
+            default = defaults[obj.id]
+            if default.lineno in lines or child.lineno in lines:
+                yield default.lineno if default.lineno in lines else child.lineno
+                del defaults[obj.id]
+
+
 def python_rules(path, source, lines):
     try:
         tree = ast.parse(source, filename=path)
@@ -81,17 +133,16 @@ def python_rules(path, source, lines):
                     "Exercise this branch with a numeric input.",
                 )
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            for d in node.args.defaults + node.args.kw_defaults:
-                if isinstance(d, (ast.List, ast.Dict, ast.Set)) and d.lineno in lines:
-                    yield Finding(
-                        "PY-DEFAULT",
-                        path,
-                        d.lineno,
-                        owner,
-                        "A mutable default can retain state across calls.",
-                        "Call twice without passing the argument and compare state.",
-                        "medium",
-                    )
+            for line in shared_defaults(node, lines):
+                yield Finding(
+                    "PY-DEFAULT",
+                    path,
+                    line,
+                    owner,
+                    "A mutable default can retain state across calls.",
+                    "Call twice without passing the argument and compare state.",
+                    "medium",
+                )
         if (
             isinstance(node, ast.ExceptHandler)
             and len(node.body) == 1
@@ -144,8 +195,14 @@ def analyze(repo: Repo, rev="HEAD"):
     for path, oid in selected.items():
         try:
             source = sources[oid].decode("utf-8-sig")
-            lines = repo.changed(before.get(path), after[path], source.count("\n") + 1)
-            review.findings.extend(python_rules(path, source, lines))
+            candidates = list(
+                python_rules(path, source, range(1, source.count("\n") + 2))
+            )
+            if candidates:
+                lines = repo.changed(
+                    before.get(path), after[path], source.count("\n") + 1
+                )
+                review.findings.extend(python_rules(path, source, lines))
         except (UnicodeError, RecursionError, ValueError):
             review.limits.append("Some Python evidence unavailable.")
         stem = path.rsplit("/", 1)[-1][:-3]
@@ -177,7 +234,7 @@ def link(path, line, sha, slug):
 def render(r, slug=None):
     out = [
         f"### CommitLens · `{r.sha[:12]}`",
-        f"**{len(r.files)} changed files** · {len(r.findings)} findings · baseline `{(r.parent or 'empty tree')[:12]}`",
+        f"**{len(r.files)} changed file{'s' if len(r.files) != 1 else ''}** · {len(r.findings)} finding{'s' if len(r.findings) != 1 else ''} · baseline `{(r.parent or 'empty tree')[:12]}`",
         "",
     ]
     if r.priority:
