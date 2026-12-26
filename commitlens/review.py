@@ -1,0 +1,187 @@
+import ast
+from dataclasses import dataclass, field
+from typing import Literal
+from urllib.parse import quote
+
+from .repository import MAX_BYTES, MAX_FILE, MAX_FILES, Repo
+
+
+@dataclass(frozen=True)
+class Finding:
+    rule: str
+    path: str
+    line: int
+    symbol: str
+    risk: str
+    test: str
+    confidence: Literal["high", "medium"] = "high"
+
+
+@dataclass
+class Review:
+    sha: str
+    parent: str | None
+    files: list[str]
+    findings: list[Finding] = field(default_factory=list)
+    tests: list[str] = field(default_factory=list)
+    limits: list[str] = field(default_factory=list)
+
+
+def python_rules(path, source, lines):
+    try:
+        tree = ast.parse(source, filename=path)
+    except SyntaxError as e:
+        if e.lineno in lines:
+            yield Finding(
+                "PY-SYNTAX",
+                path,
+                e.lineno,
+                "module",
+                "The current Python parser rejects this file.",
+                "Compile with the project's Python version.",
+            )
+        return
+    owners = {}
+    for node in ast.walk(tree):
+        owner = owners.get(node, "module")
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            owner = node.name
+        for child in ast.iter_child_nodes(node):
+            owners[child] = owner
+        if isinstance(node, ast.BinOp) and isinstance(
+            node.op, (ast.Div, ast.FloorDiv, ast.Mod)
+        ):
+            right = node.right
+            if (
+                isinstance(right, ast.Constant)
+                and right.value == 0
+                and right.lineno in lines
+            ):
+                yield Finding(
+                    "PY-ZERO",
+                    path,
+                    right.lineno,
+                    owner,
+                    "A literal zero divisor raises for numeric operands.",
+                    "Exercise this branch with a numeric input.",
+                )
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for d in node.args.defaults + node.args.kw_defaults:
+                if isinstance(d, (ast.List, ast.Dict, ast.Set)) and d.lineno in lines:
+                    yield Finding(
+                        "PY-DEFAULT",
+                        path,
+                        d.lineno,
+                        owner,
+                        "A mutable default can retain state across calls.",
+                        "Call twice without passing the argument and compare state.",
+                        "medium",
+                    )
+        if (
+            isinstance(node, ast.ExceptHandler)
+            and len(node.body) == 1
+            and isinstance(node.body[0], ast.Pass)
+        ):
+            if node.body[0].lineno in lines and (
+                node.type is None
+                or isinstance(node.type, ast.Name)
+                and node.type.id in {"Exception", "BaseException"}
+            ):
+                yield Finding(
+                    "PY-SILENT",
+                    path,
+                    node.body[0].lineno,
+                    owner,
+                    "Broad exception handling hides unexpected failures.",
+                    "Inject a failure and assert visible recovery.",
+                    "medium",
+                )
+
+
+def analyze(repo: Repo, rev="HEAD"):
+    sha = repo.resolve(rev)
+    parents = repo.parents(sha)
+    parent = parents[0] if parents else None
+    before, after = repo.tree(parent), repo.tree(sha)
+    paths = sorted(
+        p for p in before.keys() | after.keys() if before.get(p) != after.get(p)
+    )
+    review = Review(sha, parent, paths)
+    if len(parents) > 1:
+        review.limits.append("Merge compared with parent one.")
+    total = 0
+    selected = {}
+    for path in paths:
+        if path not in after or not path.endswith(".py"):
+            continue
+        blob = after[path]
+        if (
+            blob.size > MAX_FILE
+            or total + blob.size > MAX_BYTES
+            or len(selected) >= MAX_FILES
+            or (path in before and before[path].size > MAX_FILE)
+        ):
+            review.limits.append("Source budget reached.")
+            continue
+        total += blob.size
+        selected[path] = blob.oid
+    sources = repo.read(list(dict.fromkeys(selected.values())))
+    for path, oid in selected.items():
+        try:
+            source = sources[oid].decode("utf-8-sig")
+            lines = repo.changed(before.get(path), after[path], source.count("\n") + 1)
+            review.findings.extend(python_rules(path, source, lines))
+        except (UnicodeError, RecursionError, ValueError):
+            review.limits.append("Some Python evidence unavailable.")
+        stem = path.rsplit("/", 1)[-1][:-3]
+        review.tests.extend(
+            p
+            for p in after
+            if p.rsplit("/", 1)[-1] in {f"test_{stem}.py", f"{stem}_test.py"}
+            or (p == path and stem.startswith("test_"))
+        )
+    review.tests = sorted(set(review.tests))
+    review.limits = list(dict.fromkeys(review.limits))
+    return review
+
+
+def safe(s):
+    return quote(s, safe="/._-")[:220]
+
+
+def link(path, line, sha, slug):
+    label = f"`{safe(path)}:{line}`"
+    if not slug:
+        return label
+    return f"[{label}](https://github.com/{slug}/blob/{sha}/{quote(path)}#L{line})"
+
+
+def render(r, slug=None):
+    out = [
+        f"### CommitLens · `{r.sha[:12]}`",
+        f"**{len(r.files)} changed files** · {len(r.findings)} findings · baseline `{(r.parent or 'empty tree')[:12]}`",
+        "",
+    ]
+    for f in r.findings[:5]:
+        out.append(
+            f"- **{f.rule}** ({f.confidence}) {link(f.path, f.line, r.sha, slug)} · `{safe(f.symbol)}` — {f.risk} {f.test}"
+        )
+    if not r.findings:
+        out.append("No covered regression pattern found on changed lines.")
+    if len(r.findings) > 5:
+        out.append("Showing five findings. See local JSON for the complete list.")
+    tests = ", ".join("`" + safe(p) + "`" for p in r.tests[:6])
+    out.extend(
+        [
+            "",
+            "**Tests** · "
+            + (
+                tests
+                or "No matching test identified. Check the changed behavior directly."
+            ),
+        ]
+    )
+    out.extend(
+        ["", "Offline static analysis · No tests executed. " + " ".join(r.limits)]
+    )
+    return "\n".join(out).strip()

@@ -1,0 +1,1 @@
+"""Review immutable Git snapshots."""
