@@ -16,6 +16,8 @@ from .review import safe
 STRATEGIES = {
     "PY-SYNTAX": "compile",
     "PY-IMPORT": "caller",
+    "JAVA-NULL": "failure",
+    "JAVA-BOUND": "numeric",
     "PY-ZERO": "numeric",
     "PY-DEFAULT": "repeat",
     "PY-SILENT": "failure",

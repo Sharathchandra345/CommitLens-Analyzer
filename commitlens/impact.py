@@ -11,6 +11,7 @@ from pathlib import Path
 import tree_sitter_java
 from tree_sitter import Language, Parser
 
+from . import java_checks
 from .repository import MAX_BYTES, MAX_FILE, MAX_FILES
 from .review import Finding, Impact
 
@@ -115,6 +116,7 @@ def python_facts(data):
 
 
 def java_facts(data):
+    checks = []
     tree = Parser(Language(tree_sitter_java.language())).parse(data)
     root = tree.root_node
     if root.has_error:
@@ -157,6 +159,7 @@ def java_facts(data):
             while stack:
                 node = stack.pop()
                 stack.extend(node.named_children)
+                checks.extend(java_checks.candidates(node, method, name))
                 if node.type != "method_invocation":
                     continue
                 obj = field(node, "object")
@@ -174,11 +177,11 @@ def java_facts(data):
                         len([a for a in args if not a.type.endswith("comment")]),
                     ]
                 )
-    return ["java", defs, calls, []]
+    return ["java", defs, calls, checks]
 
 
 def cache_key(path, blob):
-    return "v3:" + path.rsplit(".", 1)[-1] + ":" + blob.oid
+    return "v4:" + path.rsplit(".", 1)[-1] + ":" + blob.oid
 
 
 def facts(repo, trees, review, db):
@@ -308,6 +311,20 @@ def investigate(repo, before, after, review):
         review.limits.append("Cache unavailable. Used memory.")
         with closing(sqlite3.connect(":memory:")) as db:
             index = facts(repo, [after, before], review, db)
+    for path in review.files:
+        if not path.endswith(".java") or path not in after:
+            continue
+        item = index.get(cache_key(path, after[path]))
+        if not item or not item[3]:
+            continue
+        if path in before and before[path].size > MAX_FILE:
+            review.limits.append("Java parent exceeds source budget.")
+            continue
+        lines = repo.changed(before[path], after[path], 0) if path in before else None
+        for rule, symbol, refs in item[3]:
+            line = next((n for n in refs if lines is None or n in lines), None)
+            if line:
+                review.findings.append(java_checks.finding(rule, path, line, symbol))
     old, _ = bind(before, index)
     new, refs = bind(after, index)
     reverse = defaultdict(set)
