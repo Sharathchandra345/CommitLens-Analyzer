@@ -49,9 +49,18 @@ class GitHub:
                     return json.load(response)
             except HTTPError as exc:
                 delay = int(exc.headers.get("Retry-After", 2**attempt))
+                limited = exc.code == 403 and (
+                    "Retry-After" in exc.headers
+                    or exc.headers.get("X-RateLimit-Remaining") == "0"
+                )
+                if limited and "X-RateLimit-Reset" in exc.headers:
+                    delay = max(
+                        delay,
+                        int(exc.headers["X-RateLimit-Reset"]) - int(time.time()) + 1,
+                    )
                 if (
                     payload
-                    or exc.code not in (429, 500, 502, 503, 504)
+                    or (not limited and exc.code not in (429, 500, 502, 503, 504))
                     or attempt == 2
                     or delay > 30
                 ):

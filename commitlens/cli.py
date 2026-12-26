@@ -1,5 +1,6 @@
 import argparse
 import json
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -39,6 +40,13 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="commitlens")
     subs = parser.add_subparsers(dest="cmd", required=True)
     subs.add_parser("demo")
+    worker = subs.add_parser("poll")
+    worker.add_argument("slug")
+    worker.add_argument("--repo", required=True)
+    worker.add_argument("--branch", default="main")
+    worker.add_argument("--start")
+    worker.add_argument("--limit", default=10, type=int)
+    worker.add_argument("--interval", default=0, type=int)
     review = subs.add_parser("review")
     review.add_argument("rev", nargs="?", default="HEAD")
     review.add_argument("--repo", default=".")
@@ -47,6 +55,11 @@ def main(argv=None):
     review.add_argument("--allow-hosted-triage", metavar="MODEL")
     args = parser.parse_args(argv)
     try:
+        if args.cmd == "poll":
+            from .worker import poll
+
+            poll(Repo(args.repo), GitHub(args.slug), args)
+            return 0
         if args.cmd == "demo":
             print(render(demo()))
             return 0
@@ -63,5 +76,5 @@ def main(argv=None):
         else:
             print(json.dumps(asdict(result), indent=2) if args.json else render(result))
         return 0
-    except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
+    except (ValueError, OSError, sqlite3.Error, subprocess.TimeoutExpired) as exc:
         parser.error(str(exc))
