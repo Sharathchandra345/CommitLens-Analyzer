@@ -11,7 +11,7 @@ from pathlib import Path
 import tree_sitter_java
 from tree_sitter import Language, Parser
 
-from . import java_checks, json_contracts, null_guards
+from . import java_checks, json_contracts, null_guards, safeguards
 from .repository import MAX_BYTES, MAX_FILE, MAX_FILES
 from .review import Finding, Impact
 
@@ -123,7 +123,11 @@ def python_facts(data):
         "",
         defs,
         calls,
-        [*module_bindings(tree), list(json_contracts.consumers(tree, imports))],
+        [
+            *module_bindings(tree),
+            list(json_contracts.consumers(tree, imports)),
+            list(safeguards.bindings(tree, imports)),
+        ],
     ]
 
 
@@ -193,7 +197,7 @@ def java_facts(data):
 
 
 def cache_key(path, blob):
-    return "v6:" + path.rsplit(".", 1)[-1] + ":" + blob.oid
+    return "v8:" + path.rsplit(".", 1)[-1] + ":" + blob.oid
 
 
 def facts(repo, trees, review, db):
@@ -336,6 +340,10 @@ def investigate(repo, before, after, review):
         review.limits.append("Cache unavailable. Used memory.")
         with closing(sqlite3.connect(":memory:")) as db:
             index = facts(repo, [after, before], review, db)
+    if any(p.endswith(".py") for p in review.files):
+        safeguards.compare(
+            before, after, index, review, cache_key, local_name, resolve_relative
+        )
     if any(p.endswith(".json") for p in review.files):
         readers = []
         for path, blob in after.items():

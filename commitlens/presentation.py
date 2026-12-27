@@ -155,6 +155,24 @@ def details(r, f, slug):
         proof.append("Caller " + link(f.caller, f.call_line, r.sha, slug))
     if f.payload:
         proof.append("Payload " + link(f.payload, 1, r.sha, slug))
+    if f.rule.startswith("SEC-"):
+        route = list(dict.fromkeys(proof[1:]))
+        if route:
+            route.append("Operation " + location)
+        facts = " → ".join(route) if route else location
+        return [
+            f"#### {f.severity.upper()} · {f.title}",
+            f"`{f.rule}` · {f.confidence} confidence · `{safe(f.symbol)}`",
+            "",
+            facts,
+            "",
+            "**New static evidence** — " + f.risk,
+            "",
+            "**Potential impact** — " + f.condition,
+            "",
+            f"- **Fix** — {f.fix}",
+            f"- **Regression test** — {f.test}",
+        ]
     return [
         f"#### {f.severity.upper()} · {f.title or f.rule}",
         f"`{f.rule}` · {f.confidence} confidence · " + " · ".join(proof),

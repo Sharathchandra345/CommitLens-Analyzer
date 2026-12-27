@@ -14,6 +14,12 @@ from pydantic import BaseModel, ConfigDict
 from .review import safe
 
 STRATEGIES = {
+    "SEC-VERIFY": "failure",
+    "SEC-PERMISSION": "failure",
+    "SEC-LOG": "failure",
+    "SEC-BIND": "caller",
+    "SEC-PATH": "failure",
+    "SEC-DECODE": "failure",
     "PY-SYNTAX": "compile",
     "PY-IMPORT": "caller",
     "PY-NULL-GUARD": "failure",
@@ -163,6 +169,9 @@ def provider(model, key, **options):
 
 
 def hosted(review, model):
+    if any(f.rule.startswith("SEC-") for f in review.findings):
+        review.limits.append("Security findings stay offline. Hosted triage skipped.")
+        return
     if not review.findings:
         review.limits.append("No candidates for hosted triage.")
         return
