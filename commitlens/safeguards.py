@@ -29,7 +29,7 @@ POLICY = {
     ),
     "SEC-LOG": (
         "Sensitive value reaches logging",
-        "The logging call receives a credential-class value without an intervening redaction step.",
+        "A value identified as sensitive now flows to a logging call without a visible redaction step.",
         "If emitted, the record can expose the value to log readers and downstream storage.",
         "Log a non-sensitive event ID instead. Restrict access and rotate any credential confirmed exposed.",
         "Capture logs using a synthetic marker and assert it is absent after formatting.",
@@ -43,7 +43,7 @@ POLICY = {
     ),
     "SEC-DECODE": (
         "Untrusted input passed to pickle",
-        "The decoder receives bytes marked untrusted without a trust check in the observed path.",
+        "The decoder receives a value marked untrusted without a trust check in the observed path.",
         "If an external party supplies the bytes, deserialization can execute code in the worker.",
         "Replace pickle with a data-only format and validate the decoded structure.",
         "Pass an ordinary invalid record to the new parser and assert rejection without calling pickle.",
