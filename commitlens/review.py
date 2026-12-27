@@ -7,6 +7,14 @@ from .repository import MAX_BYTES, MAX_FILE, MAX_FILES, Repo
 
 
 @dataclass(frozen=True)
+class Evidence:
+    role: str
+    path: str
+    line: int
+    parent: bool = False
+
+
+@dataclass(frozen=True)
 class Finding:
     rule: str
     path: str
@@ -20,6 +28,11 @@ class Finding:
     call_line: int = 0
     prior_line: int = 0
     payload: str = ""
+    severity: Literal["critical", "high", "medium", "low"] = "medium"
+    title: str = ""
+    condition: str = ""
+    fix: str = ""
+    evidence: tuple[Evidence, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -269,6 +282,9 @@ def analyze(repo: Repo, rev="HEAD"):
     from .impact import investigate
 
     investigate(repo, before, after, review)
+    from .presentation import prepare
+
+    review.findings = prepare(review.findings)
     review.tests = sorted(set(review.tests))
     review.limits = list(dict.fromkeys(review.limits))
     return review
@@ -286,52 +302,6 @@ def link(path, line, sha, slug):
 
 
 def render(r, slug=None):
-    out = [
-        f"### CommitLens · `{r.sha[:12]}`",
-        f"**{len(r.files)} changed file{'s' if len(r.files) != 1 else ''}** · {len(r.findings)} finding{'s' if len(r.findings) != 1 else ''} · baseline `{(r.parent or 'empty tree')[:12]}`",
-        "",
-    ]
-    if r.priority:
-        out.extend(["**Hosted triage** · " + r.priority, ""])
-    for f in r.findings[:5]:
-        out.append(
-            f"- **{f.rule}** ({f.confidence}) {link(f.path, f.line, r.parent if f.previous else r.sha, slug)} · `{safe(f.symbol)}` — {f.risk} {f.test}"
-            + (" Evidence in parent." if f.previous else "")
-            + (
-                f" Caller {link(f.caller, f.call_line, r.sha, slug)}"
-                if f.caller
-                else ""
-            )
-            + (f" Payload {link(f.payload, 1, r.sha, slug)}" if f.payload else "")
-            + (
-                f" Previous guard {link(f.path, f.prior_line, r.parent, slug)}"
-                if f.prior_line
-                else ""
-            )
-        )
-    if not r.findings:
-        out.append("No covered regression pattern found on changed lines.")
-    if len(r.findings) > 5:
-        out.append("Showing five findings. See local JSON for the complete list.")
-    if r.impacts:
-        out.extend(["", "**Potential impact**"])
-        unique = {(e.symbol, e.caller): e for e in reversed(r.impacts)}
-        for edge in list(reversed(unique.values()))[:3]:
-            out.append(
-                f"- `{safe(edge.symbol)}` {link(edge.path, edge.line, r.parent if edge.previous else r.sha, slug)} → {link(edge.caller, edge.call_line, r.sha, slug)}"
-            )
-    tests = ", ".join("`" + safe(p) + "`" for p in r.tests[:6])
-    out.extend(
-        [
-            "",
-            "**Tests** · "
-            + (
-                tests
-                or "No matching test identified. Check the changed behavior directly."
-            ),
-        ]
-    )
-    out.extend(
-        ["", "Offline static analysis · No tests executed. " + " ".join(r.limits)]
-    )
-    return "\n".join(out).strip()
+    from .presentation import markdown
+
+    return markdown(r, slug)

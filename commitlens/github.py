@@ -7,6 +7,7 @@ import time
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from .presentation import inline_text
 from .review import render
 
 
@@ -132,7 +133,7 @@ def publish(api, r):
             continue
         inline = ensure(
             "inline",
-            f"**CommitLens · {f.rule}** — {f.risk} {f.test}",
+            inline_text(f, summary["html_url"]),
             path=f.path,
             position=idx,
         )
