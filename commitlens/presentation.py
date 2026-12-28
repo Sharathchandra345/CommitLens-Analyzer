@@ -157,7 +157,9 @@ def details(r, f, slug):
         proof.append("Payload " + link(f.payload, 1, r.sha, slug))
     if f.rule.startswith("SEC-"):
         route = list(dict.fromkeys(proof[1:]))
-        if f.rule == "SEC-ORDER" and route:
+        if f.rule == "SEC-GATE":
+            route.insert(1, "Current OR " + location)
+        elif f.rule == "SEC-ORDER" and route:
             route.insert(-1, "Commit " + location)
         elif route:
             route.append("Operation " + location)

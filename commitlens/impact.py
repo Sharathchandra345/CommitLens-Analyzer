@@ -11,7 +11,7 @@ from pathlib import Path
 import tree_sitter_java
 from tree_sitter import Language, Parser
 
-from . import java_checks, json_contracts, null_guards, safeguards
+from . import gates, java_checks, json_contracts, null_guards, safeguards
 from .repository import MAX_BYTES, MAX_FILE, MAX_FILES
 from .review import Finding, Impact
 
@@ -133,6 +133,8 @@ def python_facts(data):
 
 def java_facts(data):
     checks = []
+    predicates = []
+    guards = []
     tree = Parser(Language(tree_sitter_java.language())).parse(data)
     root = tree.root_node
     if root.has_error:
@@ -170,6 +172,10 @@ def java_facts(data):
                 [n, n] if all(p.type == "formal_parameter" for p in params) else None
             )
             name = owner + "." + text(field(method, "name"))
+            if fact := gates.predicate(method, name):
+                predicates.append(fact)
+            if guard := gates.guarded_call(method, package, imports):
+                guards.append(guard)
             defs.append([name, method.start_point.row + 1, bounds, digest(method.text)])
             stack = [method]
             while stack:
@@ -193,11 +199,11 @@ def java_facts(data):
                         len([a for a in args if not a.type.endswith("comment")]),
                     ]
                 )
-    return ["java", defs, calls, checks]
+    return ["java", defs, calls, [checks, predicates, guards]]
 
 
 def cache_key(path, blob):
-    return "v9:" + path.rsplit(".", 1)[-1] + ":" + blob.oid
+    return "v10:" + path.rsplit(".", 1)[-1] + ":" + blob.oid
 
 
 def facts(repo, trees, review, db):
@@ -344,6 +350,8 @@ def investigate(repo, before, after, review):
         safeguards.compare(
             before, after, index, review, cache_key, local_name, resolve_relative
         )
+    if any(p.endswith(".java") for p in review.files):
+        gates.compare(before, after, index, review, cache_key)
     if any(p.endswith(".json") for p in review.files):
         readers = []
         for path, blob in after.items():
@@ -356,13 +364,13 @@ def investigate(repo, before, after, review):
         if not path.endswith(".java") or path not in after:
             continue
         item = index.get(cache_key(path, after[path]))
-        if not item or not item[3]:
+        if not item or not item[3][0]:
             continue
         if path in before and before[path].size > MAX_FILE:
             review.limits.append("Java parent exceeds source budget.")
             continue
         lines = repo.changed(before[path], after[path], 0) if path in before else None
-        for rule, symbol, refs in item[3]:
+        for rule, symbol, refs in item[3][0]:
             line = next((n for n in refs if lines is None or n in lines), None)
             if line:
                 review.findings.append(java_checks.finding(rule, path, line, symbol))
