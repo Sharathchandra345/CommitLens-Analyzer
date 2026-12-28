@@ -10,9 +10,17 @@ import re
 from collections import defaultdict
 
 from .review import Evidence, Finding
+from .transactions import order_change, transaction
 
 # Title, observed consequence, prerequisite/impact, remedy, safe test.
 POLICY = {
+    "SEC-ORDER": (
+        "Commit moved ahead of a related operation",
+        "The same receiver now commits between two previously consecutive calls. Only their order changed.",
+        "If commit persists the first write, failure of the later call can leave a partial update.",
+        "Keep both operations inside the intended transaction. Confirm the receiver’s rollback behavior.",
+        "Make the second call fail in a test double and assert no commit occurred. Check the success order too.",
+    ),
     "SEC-VERIFY": (
         "HTTP client disables certificate verification",
         "Requests now receives an explicit false verification flag.",
@@ -146,8 +154,170 @@ def expression(node, values, imports):
     return None
 
 
+def paths(body, values, sql, names):
+    """Keep opposite branches separate. Never guess through an opaque predicate."""
+    # Limit the number of visited forks across the function, not per path.
+    remaining = 7
+    params = {name: i for i, name in enumerate(values)}
+
+    def walk(stmts, state, cursors, facts, route):
+        nonlocal remaining
+        for i, stmt in enumerate(stmts):
+            choice = isinstance(stmt, ast.Assign) and isinstance(stmt.value, ast.IfExp)
+            if isinstance(stmt, ast.If) or choice:
+                if not remaining:
+                    return
+                remaining -= 1
+                branch = stmt.value if choice else stmt
+                test = branch.test
+                invert = isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not)
+                if invert:
+                    test = test.operand
+                if (
+                    not isinstance(test, ast.Name)
+                    or test.id not in params
+                    or test.id in facts
+                    and facts[test.id] is None
+                ):
+                    return
+                for take, block in [(True, branch.body), (False, branch.orelse)]:
+                    truth = take != invert
+                    if test.id in facts and facts[test.id] != truth:
+                        continue
+                    if choice:
+                        block = [
+                            ast.copy_location(
+                                ast.Assign(targets=stmt.targets, value=block), stmt
+                            )
+                        ]
+                    arm = [
+                        "Then" if take else "Else",
+                        branch.lineno,
+                        params[test.id],
+                        truth,
+                    ]
+                    yield from walk(
+                        block + stmts[i + 1 :],
+                        state.copy(),
+                        cursors.copy(),
+                        {**facts, test.id: truth},
+                        route + [arm],
+                    )
+                return
+            if isinstance(stmt, ast.Pass):
+                continue
+            if not isinstance(stmt, (ast.Return, ast.Expr, ast.Assign)):
+                return
+            node = stmt.value
+            if node and any(isinstance(n, ast.NamedExpr) for n in ast.walk(node)):
+                return
+            yield node, state, cursors, route
+            if isinstance(stmt, ast.Return):
+                return
+            if isinstance(stmt, ast.Assign):
+                if len(stmt.targets) != 1 or not isinstance(stmt.targets[0], ast.Name):
+                    return
+                dest = stmt.targets[0].id
+                facts[dest] = None
+                cursors.discard(dest)
+                value = expression(node, state, names)
+                if value and value[1] != stmt.lineno:
+                    value = [*value[:2], ["Binding", stmt.lineno]]
+                state[dest] = value
+
+    yield from walk(body, values, sql, {}, [])
+
+
+def collect(node, values, sql, names, route, record):
+    def trace(arg):
+        value = expression(arg, values, names)
+        return [*value[:2], *route, *value[2:]] if value else None
+
+    if isinstance(node, ast.Call):
+        target = qualified(node.func, names)
+        if target in {
+            "requests.get",
+            "requests.post",
+            "requests.put",
+            "requests.patch",
+            "requests.delete",
+            "requests.request",
+            "requests.head",
+        } and not (
+            node.args
+            and isinstance(node.args[0], ast.Constant)
+            and str(node.args[0].value).startswith("http://")
+        ):
+            for kw in node.keywords:
+                if (
+                    kw.arg == "verify"
+                    and isinstance(kw.value, ast.Constant)
+                    and kw.value.value is False
+                ):
+                    record["checks"].append(["SEC-VERIFY", kw.lineno, None])
+        if target in {
+            "logging.debug",
+            "logging.info",
+            "logging.warning",
+            "logging.error",
+            "logging.critical",
+            "logging.exception",
+        }:
+            for arg in node.args:
+                origin = trace(arg)
+                if origin:
+                    record["checks"].append(["SEC-LOG", node.lineno, origin])
+        if target == "pickle.loads" and node.args:
+            origin = trace(node.args[0])
+            if origin:
+                record["checks"].append(["SEC-DECODE", node.lineno, origin])
+        if isinstance(node.func, ast.Attribute):
+            obj = node.func.value
+            if (
+                node.func.attr == "execute"
+                and isinstance(obj, ast.Name)
+                and obj.id in sql
+                and node.args
+                and isinstance(node.args[0], ast.JoinedStr)
+            ):
+                origin = trace(node.args[0])
+                if origin:
+                    record["checks"].append(["SEC-BIND", node.lineno, origin])
+            if (
+                node.func.attr in {"read_text", "read_bytes"}
+                and isinstance(obj, ast.BinOp)
+                and isinstance(obj.op, ast.Div)
+                and isinstance(obj.left, ast.Call)
+                and qualified(obj.left.func, names) == "pathlib.Path"
+            ):
+                origin = trace(obj.right)
+                if origin:
+                    record["checks"].append(["SEC-PATH", node.lineno, origin])
+        if (
+            target
+            and len(node.args) <= 16
+            and not node.keywords
+            and not any(isinstance(a, ast.Starred) for a in node.args)
+        ):
+            known = [
+                [i, bool(arg.value)]
+                for i, arg in enumerate(node.args)
+                if isinstance(arg, ast.Constant)
+            ]
+            for pos, arg in enumerate(node.args):
+                origin = trace(arg)
+                if origin and isinstance(origin[0], str):
+                    record["calls"].append(
+                        [target, node.lineno, pos, origin, known, len(node.args)]
+                    )
+
+
+def witnesses(origin, path):
+    return tuple(Evidence(role, path, line) for role, line, *_ in origin[2:])
+
+
 def bindings(tree, imports):
-    """Extract straight-line facts for undecorated module functions."""
+    """Extract bounded path facts for undecorated module functions."""
     # A module-level reassignment can replace a library or imported helper.
     shadowed = {
         n.name
@@ -197,87 +367,23 @@ def bindings(tree, imports):
             "checks": [],
             "calls": [],
         }
-        for stmt in body:
-            if not isinstance(stmt, (ast.Return, ast.Expr, ast.Assign)):
-                break
-            node = stmt.value
-            if isinstance(node, ast.Call):
-                target = qualified(node.func, names)
-                if target in {
-                    "requests.get",
-                    "requests.post",
-                    "requests.put",
-                    "requests.patch",
-                    "requests.delete",
-                    "requests.request",
-                    "requests.head",
-                } and not (
-                    node.args
-                    and isinstance(node.args[0], ast.Constant)
-                    and str(node.args[0].value).startswith("http://")
-                ):
-                    for kw in node.keywords:
-                        if (
-                            kw.arg == "verify"
-                            and isinstance(kw.value, ast.Constant)
-                            and kw.value.value is False
-                        ):
-                            record["checks"].append(["SEC-VERIFY", kw.lineno, None])
-                if target in {
-                    "logging.debug",
-                    "logging.info",
-                    "logging.warning",
-                    "logging.error",
-                    "logging.critical",
-                    "logging.exception",
-                }:
-                    for arg in node.args:
-                        origin = expression(arg, values, names)
-                        if origin:
-                            record["checks"].append(["SEC-LOG", node.lineno, origin])
-                if target == "pickle.loads" and node.args:
-                    origin = expression(node.args[0], values, names)
-                    if origin:
-                        record["checks"].append(["SEC-DECODE", node.lineno, origin])
-                if isinstance(node.func, ast.Attribute):
-                    obj = node.func.value
-                    if (
-                        node.func.attr == "execute"
-                        and isinstance(obj, ast.Name)
-                        and obj.id in sql
-                        and node.args
-                        and isinstance(node.args[0], ast.JoinedStr)
-                    ):
-                        origin = expression(node.args[0], values, names)
-                        if origin:
-                            record["checks"].append(["SEC-BIND", node.lineno, origin])
-                    if (
-                        node.func.attr in {"read_text", "read_bytes"}
-                        and isinstance(obj, ast.BinOp)
-                        and isinstance(obj.op, ast.Div)
-                        and isinstance(obj.left, ast.Call)
-                        and qualified(obj.left.func, names) == "pathlib.Path"
-                    ):
-                        origin = expression(obj.right, values, names)
-                        if origin:
-                            record["checks"].append(["SEC-PATH", node.lineno, origin])
-                if (
-                    target
-                    and not node.keywords
-                    and not any(isinstance(a, ast.Starred) for a in node.args)
-                ):
-                    for pos, arg in enumerate(node.args):
-                        origin = expression(arg, values, names)
-                        if origin and isinstance(origin[0], str):
-                            record["calls"].append([target, node.lineno, pos, origin])
-            if isinstance(stmt, ast.Return):
-                break
-            if isinstance(stmt, ast.Assign):
-                if len(stmt.targets) != 1 or not isinstance(stmt.targets[0], ast.Name):
-                    break
-                dest = stmt.targets[0].id
-                sql.discard(dest)
-                values[dest] = expression(node, values, names)
+        record["order"] = transaction(
+            body,
+            args,
+            {
+                a.arg
+                for a in args
+                if qualified(a.annotation, imports) == "sqlite3.Connection"
+            },
+        )
+        record["arity"] = [len(args) - len(fn.args.defaults), len(args)]
+        for node, state, cursors, route in paths(body, values, sql, names):
+            collect(node, state, cursors, names, route, record)
+        # Independent branches can reconverge on the same call.
+        for field in ("calls", "checks"):
+            record[field] = list(
+                {repr(entry): entry for entry in record[field]}.values()
+            )
         yield record
 
 
@@ -299,9 +405,14 @@ def policies(tree, index, key, module, resolve):
             if path.endswith("/__init__.py")
             else module(path).rpartition(".")[0]
         )
-        for target, line, pos, origin in rec["calls"]:
+        for target, line, pos, origin, known, argc in rec["calls"]:
             target = resolve(target, package)
-            callers[(target, pos)].append((owner, path, line, origin))
+            if target in unique:
+                low, high = unique[target][1]["arity"]
+                if low <= argc <= high:
+                    callers[(target, pos)].append(
+                        (owner, path, line, origin, dict(known), argc)
+                    )
     results = {}
     for name, (path, rec) in unique.items():
         for rule, line, origin in rec["checks"]:
@@ -313,16 +424,25 @@ def policies(tree, index, key, module, resolve):
                 results[(name, rule, "")] = (
                     path,
                     line,
-                    (Evidence("Source", path, origin[1]),),
+                    (Evidence("Source", path, origin[1]), *witnesses(origin, path)),
                 )
             elif isinstance(origin[0], int):
-                for owner, src, call, actual in callers[(name, origin[0])]:
+                for owner, src, call, actual, known, argc in callers[(name, origin[0])]:
                     if actual[0] != expected:
+                        continue
+                    if any(
+                        i >= argc or known.get(i, truth) != truth
+                        for _, _, i, truth in (
+                            arm for arm in origin[2:] if len(arm) == 4
+                        )
+                    ):
                         continue
                     proof = (
                         Evidence("Source", src, actual[1]),
+                        *witnesses(actual, src),
                         Evidence("Pass", src, call),
                         Evidence("Parameter", path, origin[1]),
+                        *witnesses(origin, path),
                     )
                     results[(name, rule, owner)] = (path, line, proof)
     return unique, results
@@ -332,6 +452,12 @@ def compare(before, after, index, review, key, module, resolve):
     old, prior = policies(before, index, key, module, resolve)
     current, now = policies(after, index, key, module, resolve)
     for name, (path, item) in current.items():
+        if name in old and old[name][0] == path:
+            previous = old[name][1]
+            if previous["signature"] == item["signature"]:
+                moved = order_change(previous["order"], item["order"], path)
+                if moved:
+                    now[(name, "SEC-ORDER", "")] = moved
         if name not in old or item["guard"]:
             continue
         previous_path, previous = old[name]
@@ -358,7 +484,14 @@ def compare(before, after, index, review, key, module, resolve):
         ):
             continue
         title, risk, condition, fix, test = POLICY[rule]
-        confidence = "medium" if owner or rule == "SEC-PERMISSION" else "high"
+        conditional = any(e.role in {"Then", "Else"} for e in proof)
+        if conditional and rule == "SEC-LOG":
+            test = "Exercise both branch outcomes with a synthetic marker. Assert no formatted log contains it."
+        confidence = (
+            "medium"
+            if owner or rule in {"SEC-PERMISSION", "SEC-ORDER"} or conditional
+            else "high"
+        )
         review.findings.append(
             Finding(
                 rule,

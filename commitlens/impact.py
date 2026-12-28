@@ -197,7 +197,7 @@ def java_facts(data):
 
 
 def cache_key(path, blob):
-    return "v8:" + path.rsplit(".", 1)[-1] + ":" + blob.oid
+    return "v9:" + path.rsplit(".", 1)[-1] + ":" + blob.oid
 
 
 def facts(repo, trees, review, db):
