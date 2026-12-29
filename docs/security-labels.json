@@ -1,0 +1,178 @@
+[
+  {
+    "id": "S00",
+    "group": "setup",
+    "reason": "Fixture policy only",
+    "expected": null,
+    "path": null,
+    "line": null
+  },
+  {
+    "id": "S01",
+    "group": "setup",
+    "reason": "Baseline protected operations and contract tests",
+    "expected": null,
+    "path": null,
+    "line": null
+  },
+  {
+    "id": "S02",
+    "group": "defect",
+    "reason": "Sensitive second argument reaches a separate logging module",
+    "expected": "SEC-LOG",
+    "path": "intake/audit.py",
+    "line": 5
+  },
+  {
+    "id": "S03",
+    "group": "control",
+    "reason": "Constant event text replaces the sensitive argument",
+    "expected": null,
+    "path": null,
+    "line": null
+  },
+  {
+    "id": "S04",
+    "group": "defect",
+    "reason": "Requests opts out of HTTPS identity checking",
+    "expected": "SEC-VERIFY",
+    "path": "intake/send.py",
+    "line": 5
+  },
+  {
+    "id": "S05",
+    "group": "control",
+    "reason": "An explicit trust bundle replaces the disabled check",
+    "expected": null,
+    "path": null,
+    "line": null
+  },
+  {
+    "id": "S06",
+    "group": "defect",
+    "reason": "The former deny branch is gone before the same write",
+    "expected": "SEC-PERMISSION",
+    "path": "intake/release.py",
+    "line": 2
+  },
+  {
+    "id": "S07",
+    "group": "control",
+    "reason": "A denied principal cannot reach the operation",
+    "expected": null,
+    "path": null,
+    "line": null
+  },
+  {
+    "id": "S08",
+    "group": "defect",
+    "reason": "Untrusted upload bytes reach pickle in another module",
+    "expected": "SEC-DECODE",
+    "path": "intake/codec.py",
+    "line": 5
+  },
+  {
+    "id": "S09",
+    "group": "control",
+    "reason": "The selected decoder is JSON",
+    "expected": null,
+    "path": null,
+    "line": null
+  },
+  {
+    "id": "S10",
+    "group": "defect",
+    "reason": "Untrusted name bypasses the fixed file mapping",
+    "expected": "SEC-PATH",
+    "path": "intake/assets.py",
+    "line": 8
+  },
+  {
+    "id": "S11",
+    "group": "control",
+    "reason": "Only the catalog mapping supplies the file name",
+    "expected": null,
+    "path": null,
+    "line": null
+  },
+  {
+    "id": "S12",
+    "group": "defect",
+    "reason": "Untrusted item code becomes SQLite statement text",
+    "expected": "SEC-BIND",
+    "path": "intake/stock.py",
+    "line": 6
+  },
+  {
+    "id": "S13",
+    "group": "control",
+    "reason": "Named parameters preserve fixed SQL",
+    "expected": null,
+    "path": null,
+    "line": null
+  },
+  {
+    "id": "S14",
+    "group": "defect",
+    "reason": "Credential-class environment value is logged",
+    "expected": "SEC-LOG",
+    "path": "intake/receipt.py",
+    "line": 7
+  },
+  {
+    "id": "S15",
+    "group": "control",
+    "reason": "Logging retains only a fixed message",
+    "expected": null,
+    "path": null,
+    "line": null
+  },
+  {
+    "id": "S16",
+    "group": "defect",
+    "reason": "Conditional log includes a sensitive tag",
+    "expected": "SEC-LOG",
+    "path": "intake/exports.py",
+    "line": 7
+  },
+  {
+    "id": "S17",
+    "group": "control",
+    "reason": "No sensitive value in the verbose message",
+    "expected": null,
+    "path": null,
+    "line": null
+  },
+  {
+    "id": "S18",
+    "group": "defect",
+    "reason": "Approval failure leaves a committed reservation",
+    "expected": "TRANSACTION",
+    "path": "intake/stock.py",
+    "line": 11
+  },
+  {
+    "id": "S19",
+    "group": "control",
+    "reason": "The approval failure precedes any commit",
+    "expected": null,
+    "path": null,
+    "line": null
+  },
+  {
+    "id": "S20",
+    "group": "defect",
+    "reason": "Membership alone or approval alone now satisfies a two-condition policy",
+    "expected": "AUTHORIZATION",
+    "path": "ReviewGate.java",
+    "line": 3
+  },
+  {
+    "id": "S21",
+    "group": "control",
+    "reason": "All four membership and approval combinations meet the contract",
+    "expected": null,
+    "path": null,
+    "line": null
+  }
+]

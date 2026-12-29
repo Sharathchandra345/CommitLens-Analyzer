@@ -1,0 +1,146 @@
+[
+  {
+    "id": "F0",
+    "label": "setup",
+    "expected": "Reading room contract and initial tests",
+    "probe": "from shelf import row; assert row(\"Poems\")==\"Poems (14)\"",
+    "result": "pass"
+  },
+  {
+    "id": "F1",
+    "label": "bug",
+    "expected": "shelf.row passes removed keyword title",
+    "probe": "from shelf import row; assert row(\"Poems\")==\"Poems (14)\"",
+    "result": "TypeError"
+  },
+  {
+    "id": "F2",
+    "label": "clean",
+    "expected": "Caller migrated to new keyword",
+    "probe": "from shelf import row; assert row(\"Poems\")==\"Poems (14)\"",
+    "result": "pass"
+  },
+  {
+    "id": "F3",
+    "label": "bug",
+    "expected": "Null token reaches length through OR",
+    "probe": [
+      "Loan.java",
+      "!Loan.active(null)"
+    ],
+    "result": "NullPointerException"
+  },
+  {
+    "id": "F4",
+    "label": "clean",
+    "expected": "Null short-circuits before isEmpty",
+    "probe": [
+      "Loan.java",
+      "!Loan.active(null)"
+    ],
+    "result": "pass"
+  },
+  {
+    "id": "F5",
+    "label": "bug",
+    "expected": "Relative import still asks for deleted constant",
+    "probe": "from shelf import row; assert row(\"Poems\")==\"Poems (14)\"",
+    "result": "ImportError"
+  },
+  {
+    "id": "F6",
+    "label": "clean",
+    "expected": "Alias for replacement constant resolves",
+    "probe": "from shelf import row; assert row(\"Poems\")==\"Poems (14)\"",
+    "result": "pass"
+  },
+  {
+    "id": "F7",
+    "label": "bug",
+    "expected": "One past final payment index",
+    "probe": [
+      "Balance.java",
+      "Balance.outstanding(new long[]{50,75})==375"
+    ],
+    "result": "ArrayIndexOutOfBoundsException"
+  },
+  {
+    "id": "F8",
+    "label": "clean",
+    "expected": "Inclusive limit is final valid index",
+    "probe": [
+      "Balance.java",
+      "Balance.outstanding(new long[]{50,75})==375"
+    ],
+    "result": "pass"
+  },
+  {
+    "id": "F9",
+    "label": "bug",
+    "expected": "Missing author reaches strip",
+    "probe": "from catalog.cards import initials; assert initials(None)==\"?\"",
+    "result": "AttributeError"
+  },
+  {
+    "id": "F10",
+    "label": "clean",
+    "expected": "Missing author now normalized",
+    "probe": "from catalog.cards import initials; assert initials(None)==\"?\"",
+    "result": "pass"
+  },
+  {
+    "id": "F11",
+    "label": "bug",
+    "expected": "Nested loan.days changed to scalar",
+    "probe": "from policy import due_after; assert due_after()==14",
+    "result": "TypeError"
+  },
+  {
+    "id": "F12",
+    "label": "clean",
+    "expected": "Reader accepts old and new shapes",
+    "probe": "from policy import due_after; assert due_after()==14",
+    "result": "pass"
+  },
+  {
+    "id": "F13",
+    "label": "bug",
+    "expected": "Day 14 incorrectly treated as overdue",
+    "probe": [
+      "Loan.java",
+      "Loan.onTime(14)"
+    ],
+    "result": "AssertionError"
+  },
+  {
+    "id": "F14",
+    "label": "clean",
+    "expected": "Includes day 14 again",
+    "probe": [
+      "Loan.java",
+      "Loan.onTime(14)"
+    ],
+    "result": "pass"
+  },
+  {
+    "id": "F15",
+    "label": "clean",
+    "expected": "Copy constructor prevents cross-call leakage",
+    "probe": "from catalog.cards import categories; categories(\"East\"); assert categories(\"West\")==[\"West\"]",
+    "result": "pass"
+  },
+  {
+    "id": "F16",
+    "label": "gap",
+    "expected": "Archive-only duration has no dedicated assertion",
+    "probe": "from shelf import row; assert row(\"Archive-1\")==\"Archive-1 (1)\"",
+    "result": "pass"
+  },
+  {
+    "id": "F17",
+    "label": "clean",
+    "expected": "New archive assertion covers the added branch",
+    "probe": "from shelf import row; assert row(\"Archive-1\")==\"Archive-1 (1)\"",
+    "result": "pass"
+  }
+]

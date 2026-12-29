@@ -1,0 +1,154 @@
+[
+  {
+    "id": "H0",
+    "label": "setup",
+    "expected": "Museum request passes original loan contract",
+    "probe": "from studio.reader import validate_loan; validate_loan()",
+    "result": "pass"
+  },
+  {
+    "id": "H1",
+    "label": "bug",
+    "expected": "Missing donor now reaches strip",
+    "probe": "from studio.printout import credit; assert credit(None)==\"Anonymous\"",
+    "result": "AttributeError"
+  },
+  {
+    "id": "H2",
+    "label": "clean",
+    "expected": "Replacement default handles missing donors",
+    "probe": "from studio.printout import credit; assert credit(None)==\"Anonymous\"",
+    "result": "pass"
+  },
+  {
+    "id": "H3",
+    "label": "bug",
+    "expected": "Current payload has no newly mandatory owner",
+    "probe": "from studio.reader import validate_loan; validate_loan()",
+    "result": "ValidationError"
+  },
+  {
+    "id": "H4",
+    "label": "clean",
+    "expected": "Owner and origin both optional",
+    "probe": "from studio.reader import validate_loan; validate_loan()",
+    "result": "pass"
+  },
+  {
+    "id": "H5",
+    "label": "bug",
+    "expected": "Fractional weight fails narrowed integer type",
+    "probe": "from studio.reader import validate_loan; validate_loan()",
+    "result": "ValidationError"
+  },
+  {
+    "id": "H6",
+    "label": "clean",
+    "expected": "Decimal weights permitted again",
+    "probe": "from studio.reader import validate_loan; validate_loan()",
+    "result": "pass"
+  },
+  {
+    "id": "H7",
+    "label": "bug",
+    "expected": "Request still supplies insured in closed object",
+    "probe": "from studio.reader import validate_loan; validate_loan()",
+    "result": "ValidationError"
+  },
+  {
+    "id": "H8",
+    "label": "clean",
+    "expected": "Open object accepts legacy insurance field",
+    "probe": "from studio.reader import validate_loan; validate_loan()",
+    "result": "pass"
+  },
+  {
+    "id": "H9",
+    "label": "clean",
+    "expected": "Open object still accepts weight despite property removal",
+    "probe": "from studio.reader import validate_loan; validate_loan()",
+    "result": "pass"
+  },
+  {
+    "id": "H10",
+    "label": "bug",
+    "expected": "Duration reader still indexes storage.days",
+    "probe": "from studio.reader import duration; assert duration()==60",
+    "result": "TypeError"
+  },
+  {
+    "id": "H11",
+    "label": "clean",
+    "expected": "Reader migrated with expected duration",
+    "probe": "from studio.reader import duration; assert duration()==60",
+    "result": "pass"
+  },
+  {
+    "id": "H12",
+    "label": "bug",
+    "expected": "Existing one-argument packing caller no longer compiles",
+    "probe": [
+      "Gallery.java GalleryTest.java",
+      "Gallery.casesFor(5)==2"
+    ],
+    "result": "cannot be applied"
+  },
+  {
+    "id": "H13",
+    "label": "clean",
+    "expected": "Packing test passes explicit capacity",
+    "probe": [
+      "Gallery.java GalleryTest.java",
+      "Gallery.casesFor(5, 4)==2"
+    ],
+    "result": "pass"
+  },
+  {
+    "id": "H14",
+    "label": "bug",
+    "expected": "Gallery rejects valid closing-hour return",
+    "probe": [
+      "Gallery.java GalleryTest.java",
+      "Gallery.open(18)"
+    ],
+    "result": "AssertionError"
+  },
+  {
+    "id": "H15",
+    "label": "clean",
+    "expected": "Closing hour accepted again",
+    "probe": [
+      "Gallery.java GalleryTest.java",
+      "Gallery.open(18)"
+    ],
+    "result": "pass"
+  },
+  {
+    "id": "H16",
+    "label": "bug",
+    "expected": "After formatting setup the absent slot now reaches upper",
+    "probe": "from studio.printout import location; assert location(None)==\"-\"",
+    "result": "AttributeError"
+  },
+  {
+    "id": "H17",
+    "label": "clean",
+    "expected": "Missing shelf returns a dash",
+    "probe": "from studio.printout import location; assert location(None)==\"-\"",
+    "result": "pass"
+  },
+  {
+    "id": "H18",
+    "label": "gap",
+    "expected": "New distance rate has no assertion beyond ten km",
+    "probe": "from studio.printout import transport; assert transport(11)==65",
+    "result": "pass"
+  },
+  {
+    "id": "H19",
+    "label": "clean",
+    "expected": "New assertion covers the distance branch",
+    "probe": "from studio.printout import transport; assert transport(11)==65",
+    "result": "pass"
+  }
+]

@@ -1,0 +1,142 @@
+[
+  {
+    "id": "F00",
+    "reason": "Setup",
+    "expected": null,
+    "path": null,
+    "line": null
+  },
+  {
+    "id": "F01",
+    "reason": "Debug path retains the full pass number",
+    "expected": "SEC-LOG",
+    "path": "transit/passes.py",
+    "line": 11
+  },
+  {
+    "id": "F02",
+    "reason": "Overwrite both branches with public status text",
+    "expected": null,
+    "path": null,
+    "line": null
+  },
+  {
+    "id": "F03",
+    "reason": "Return path sends the private serial to another module",
+    "expected": "SEC-LOG",
+    "path": "transit/passes.py",
+    "line": 16
+  },
+  {
+    "id": "F04",
+    "reason": "Use a fixed status for the receipt",
+    "expected": null,
+    "path": null,
+    "line": null
+  },
+  {
+    "id": "F05",
+    "reason": "Audit branch emits full tag",
+    "expected": "SEC-LOG",
+    "path": "transit/passes.py",
+    "line": 20
+  },
+  {
+    "id": "F06",
+    "reason": "Replace audit detail with a constant",
+    "expected": null,
+    "path": null,
+    "line": null
+  },
+  {
+    "id": "F07",
+    "reason": "Conditional expression forwards the private code",
+    "expected": "SEC-LOG",
+    "path": "transit/passes.py",
+    "line": 25
+  },
+  {
+    "id": "F08",
+    "reason": "Keep retirement status independent of the pass code",
+    "expected": null,
+    "path": null,
+    "line": null
+  },
+  {
+    "id": "F09",
+    "reason": "Pending entry can survive a failed delete",
+    "expected": "SEC-ORDER",
+    "path": "transit/register.py",
+    "line": 5
+  },
+  {
+    "id": "F10",
+    "reason": "Keep shift and queue writes together",
+    "expected": null,
+    "path": null,
+    "line": null
+  },
+  {
+    "id": "F11",
+    "reason": "History failure leaves an update committed",
+    "expected": "SEC-ORDER",
+    "path": "transit/register.py",
+    "line": 10
+  },
+  {
+    "id": "F12",
+    "reason": "Restore history before commit",
+    "expected": null,
+    "path": null,
+    "line": null
+  },
+  {
+    "id": "F13",
+    "reason": "A validation failure can follow a committed reservation",
+    "expected": "SEC-ORDER",
+    "path": "transit/register.py",
+    "line": 15
+  },
+  {
+    "id": "F14",
+    "reason": "Validate the exchange before persistence",
+    "expected": null,
+    "path": null,
+    "line": null
+  },
+  {
+    "id": "F15",
+    "reason": "Either prerequisite now admits printing",
+    "expected": "SEC-GATE",
+    "path": "transit/Permit.java",
+    "line": 5
+  },
+  {
+    "id": "F16",
+    "reason": "Require both conditions before issuing",
+    "expected": null,
+    "path": null,
+    "line": null
+  },
+  {
+    "id": "F17",
+    "reason": "Inspection accepts unassigned on-duty staff",
+    "expected": "SEC-GATE",
+    "path": "transit/Permit.java",
+    "line": 9
+  },
+  {
+    "id": "F18",
+    "reason": "Reinstate inspection duty and assignment requirements",
+    "expected": null,
+    "path": null,
+    "line": null
+  },
+  {
+    "id": "F19",
+    "reason": "Unrelated UI state has no policy role",
+    "expected": null,
+    "path": null,
+    "line": null
+  }
+]

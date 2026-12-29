@@ -1,0 +1,201 @@
+{
+  "summary": {
+    "cases": 16,
+    "tp": 8,
+    "fp": 1,
+    "fn": 2,
+    "precision": 0.889,
+    "recall": 0.8,
+    "test_hits": 13,
+    "test_expected": 13,
+    "test_extra": 1,
+    "cold_ms": {
+      "median": 301.0,
+      "p95": 327.4
+    },
+    "warm_ms": {
+      "median": 248.5,
+      "p95": 277.6
+    }
+  },
+  "cases": [
+    {
+      "name": "zero",
+      "expected": "PY-ZERO",
+      "reported": [
+        "PY-ZERO"
+      ],
+      "hit": true,
+      "expected_test": true,
+      "selected": true,
+      "cold_ms": 327.4,
+      "warm_ms": 263.9
+    },
+    {
+      "name": "syntax",
+      "expected": "PY-SYNTAX",
+      "reported": [
+        "PY-SYNTAX"
+      ],
+      "hit": true,
+      "expected_test": false,
+      "selected": true,
+      "cold_ms": 302.5,
+      "warm_ms": 277.6
+    },
+    {
+      "name": "shared",
+      "expected": "PY-DEFAULT",
+      "reported": [
+        "PY-DEFAULT"
+      ],
+      "hit": true,
+      "expected_test": true,
+      "selected": true,
+      "cold_ms": 299.5,
+      "warm_ms": 241.9
+    },
+    {
+      "name": "swallowed",
+      "expected": "PY-SILENT",
+      "reported": [
+        "PY-SILENT"
+      ],
+      "hit": true,
+      "expected_test": true,
+      "selected": true,
+      "cold_ms": 303.3,
+      "warm_ms": 251.5
+    },
+    {
+      "name": "required",
+      "expected": "API-ARITY",
+      "reported": [
+        "API-ARITY"
+      ],
+      "hit": true,
+      "expected_test": true,
+      "selected": true,
+      "cold_ms": 296.8,
+      "warm_ms": 243.3
+    },
+    {
+      "name": "removed",
+      "expected": "API-REMOVED",
+      "reported": [
+        "API-REMOVED"
+      ],
+      "hit": true,
+      "expected_test": true,
+      "selected": true,
+      "cold_ms": 222.2,
+      "warm_ms": 171.8
+    },
+    {
+      "name": "renamed",
+      "expected": "API-REMOVED",
+      "reported": [
+        "API-REMOVED"
+      ],
+      "hit": true,
+      "expected_test": true,
+      "selected": true,
+      "cold_ms": 295.6,
+      "warm_ms": 243.3
+    },
+    {
+      "name": "java-required",
+      "expected": "API-ARITY",
+      "reported": [
+        "API-ARITY"
+      ],
+      "hit": true,
+      "expected_test": true,
+      "selected": true,
+      "cold_ms": 240.2,
+      "warm_ms": 174.5
+    },
+    {
+      "name": "keyword-rename",
+      "expected": "KEYWORD-RENAME",
+      "reported": [],
+      "hit": false,
+      "expected_test": true,
+      "selected": true,
+      "cold_ms": 317.3,
+      "warm_ms": 256.7
+    },
+    {
+      "name": "semantic-sign",
+      "expected": "WRONG-SIGN",
+      "reported": [],
+      "hit": false,
+      "expected_test": true,
+      "selected": true,
+      "cold_ms": 312.4,
+      "warm_ms": 267.7
+    },
+    {
+      "name": "safe-default",
+      "expected": "",
+      "reported": [],
+      "hit": false,
+      "expected_test": true,
+      "selected": true,
+      "cold_ms": 318.3,
+      "warm_ms": 267.9
+    },
+    {
+      "name": "read-only-default",
+      "expected": "",
+      "reported": [
+        "PY-DEFAULT"
+      ],
+      "hit": false,
+      "expected_test": true,
+      "selected": true,
+      "cold_ms": 315.5,
+      "warm_ms": 259.1
+    },
+    {
+      "name": "doc-only",
+      "expected": "",
+      "reported": [],
+      "hit": false,
+      "expected_test": false,
+      "selected": false,
+      "cold_ms": 314.7,
+      "warm_ms": 269.3
+    },
+    {
+      "name": "compatible",
+      "expected": "",
+      "reported": [],
+      "hit": false,
+      "expected_test": true,
+      "selected": true,
+      "cold_ms": 296.9,
+      "warm_ms": 245.5
+    },
+    {
+      "name": "java-compatible",
+      "expected": "",
+      "reported": [],
+      "hit": false,
+      "expected_test": true,
+      "selected": true,
+      "cold_ms": 248.4,
+      "warm_ms": 176.8
+    },
+    {
+      "name": "java-overload",
+      "expected": "",
+      "reported": [],
+      "hit": false,
+      "expected_test": false,
+      "selected": false,
+      "cold_ms": 235.8,
+      "warm_ms": 179.4
+    }
+  ]
+}

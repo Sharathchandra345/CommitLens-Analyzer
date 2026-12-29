@@ -1,0 +1,153 @@
+[
+  {
+    "id": "B0",
+    "label": "setup",
+    "expected": "Empty root",
+    "probe": null,
+    "result": "inspection"
+  },
+  {
+    "id": "B1",
+    "label": "setup",
+    "expected": "Runnable parcel desk and test harness",
+    "probe": "import unittest; assert unittest.TextTestRunner().run(unittest.defaultTestLoader.discover(\".\")).wasSuccessful()",
+    "result": "pass"
+  },
+  {
+    "id": "B2",
+    "label": "bug",
+    "expected": "Required fuel argument breaks quote.py:5",
+    "probe": "from quote import final_price; assert final_price(5)==120",
+    "result": "TypeError"
+  },
+  {
+    "id": "B3",
+    "label": "clean",
+    "expected": "Default preserves one-argument caller",
+    "probe": "from quote import final_price; assert final_price(5)==120",
+    "result": "pass"
+  },
+  {
+    "id": "B4",
+    "label": "bug",
+    "expected": "Dispatch.accepts now needs two arguments at DeskTest.java:5",
+    "probe": [
+      "Dispatch.java DeskTest.java",
+      "Dispatch.accepts(30)"
+    ],
+    "result": "cannot be applied"
+  },
+  {
+    "id": "B5",
+    "label": "clean",
+    "expected": "Overload keeps existing caller valid",
+    "probe": [
+      "Dispatch.java DeskTest.java",
+      "Dispatch.accepts(30)"
+    ],
+    "result": "pass"
+  },
+  {
+    "id": "B6",
+    "label": "bug",
+    "expected": "Null recipient now reaches isBlank",
+    "probe": [
+      "Labels.java",
+      "Labels.recipient(null).equals(\"Guest\")"
+    ],
+    "result": "NullPointerException"
+  },
+  {
+    "id": "B7",
+    "label": "clean",
+    "expected": "Early return protects second condition",
+    "probe": [
+      "Labels.java",
+      "Labels.recipient(null).equals(\"Guest\")"
+    ],
+    "result": "pass"
+  },
+  {
+    "id": "B8",
+    "label": "bug",
+    "expected": "No tier export in local rates module",
+    "probe": "from summary import display; assert display(6)==\"200\"",
+    "result": "ImportError"
+  },
+  {
+    "id": "B9",
+    "label": "clean",
+    "expected": "Actual band export is aliased locally",
+    "probe": "from summary import display; assert display(6)==\"200\"",
+    "result": "pass"
+  },
+  {
+    "id": "B10",
+    "label": "bug",
+    "expected": "Index reaches counts.length",
+    "probe": [
+      "Bins.java",
+      "Bins.total(new int[]{2,3})==5"
+    ],
+    "result": "ArrayIndexOutOfBoundsException"
+  },
+  {
+    "id": "B11",
+    "label": "clean",
+    "expected": "Enhanced loop covers each bin once",
+    "probe": [
+      "Bins.java",
+      "Bins.total(new int[]{2,3})==5"
+    ],
+    "result": "pass"
+  },
+  {
+    "id": "B12",
+    "label": "bug",
+    "expected": "Unmigrated settings reader still requires max_weight",
+    "probe": "from settings import maximum; assert maximum()==30",
+    "result": "KeyError"
+  },
+  {
+    "id": "B13",
+    "label": "clean",
+    "expected": "Compatibility key restores lookup",
+    "probe": "from settings import maximum; assert maximum()==30",
+    "result": "pass"
+  },
+  {
+    "id": "B14",
+    "label": "clean",
+    "expected": "Copy before mutation keeps calls independent",
+    "probe": "from notes import with_tag; with_tag(\"cold\"); assert with_tag(\"fragile\")==[\"fragile\"]",
+    "result": "pass"
+  },
+  {
+    "id": "B15",
+    "label": "bug",
+    "expected": "Repeated calls leak earlier tags after copy removed",
+    "probe": "from notes import with_tag; with_tag(\"cold\"); assert with_tag(\"fragile\")==[\"fragile\"]",
+    "result": "AssertionError"
+  },
+  {
+    "id": "B16",
+    "label": "clean",
+    "expected": "Fresh local list per invocation",
+    "probe": "from notes import with_tag; with_tag(\"cold\"); assert with_tag(\"fragile\")==[\"fragile\"]",
+    "result": "pass"
+  },
+  {
+    "id": "B17",
+    "label": "gap",
+    "expected": "New heavy rate lacks a test at weight 26",
+    "probe": "from rates import band; assert band(26)==350",
+    "result": "pass"
+  },
+  {
+    "id": "B18",
+    "label": "clean",
+    "expected": "Covers the new heavy price",
+    "probe": "import unittest; assert unittest.TextTestRunner().run(unittest.defaultTestLoader.discover(\".\")).wasSuccessful()",
+    "result": "pass"
+  }
+]
